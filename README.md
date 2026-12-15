@@ -1,57 +1,75 @@
-<p align="center">
-  <a href="https://github.com/newfpv/yajarvis-plugin-vosk/releases/latest"><img src="assets/hero.png" alt="Быстрые фразы (Vosk) — официальный плагин YaJarvis. «Джарвис, включи пылесос» — сценарий Home Assistant запускается сразу. Фразы слушает Vosk у вас дома." width="100%"></a>
-</p>
+# Быстрые фразы (Vosk)
 
-<p align="center">
-  <a href="#установка"><img src="assets/btn-install.png" height="44" alt="Установить из панели"></a>&nbsp;&nbsp;
-  <a href="https://github.com/newfpv/yajarvis-plugin-vosk/releases/latest"><img src="assets/btn-release.png" height="44" alt="Последний релиз"></a>&nbsp;&nbsp;
-  <a href="https://docs.neewfpv.com/yajarvis/"><img src="assets/btn-wiki.png" height="44" alt="Открыть Вики"></a>
-</p>
+**Официальный плагин [YaJarvis](https://github.com/newfpv/YaJarvis)** · Rust · v1.0.1
 
-<p align="center">
-  <a href="https://github.com/newfpv/yajarvis-plugin-vosk/releases/latest"><img src="https://img.shields.io/github/v/release/newfpv/yajarvis-plugin-vosk?style=flat-square&amp;label=release&amp;color=23232e&amp;labelColor=14141b" alt="Последний релиз"></a>
-  <a href="https://github.com/newfpv/yajarvis-plugin-vosk/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/newfpv/yajarvis-plugin-vosk/release.yml?style=flat-square&amp;label=build&amp;color=23232e&amp;labelColor=14141b" alt="Сборка"></a>
-  <a href="https://github.com/newfpv/yajarvis-plugin-vosk/stargazers"><img src="https://img.shields.io/github/stars/newfpv/yajarvis-plugin-vosk?style=flat-square&amp;color=23232e&amp;labelColor=14141b" alt="Звёзды"></a>
-  <img src="https://img.shields.io/badge/Rust-23232e?style=flat-square&amp;labelColor=14141b" alt="Rust">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-23232e?style=flat-square&amp;labelColor=14141b" alt="Лицензия MIT"></a>
-</p>
+«Джарвис, включи пылесос» — сценарий Home Assistant запускается сразу. Фразы слушает Vosk у вас дома.
 
-<br>
+[![release](https://img.shields.io/github/v/release/newfpv/yajarvis-plugin-vosk?color=23232e&labelColor=14141b&style=flat-square)](https://github.com/newfpv/yajarvis-plugin-vosk/releases/latest)
+[![build](https://img.shields.io/github/actions/workflow/status/newfpv/yajarvis-plugin-vosk/release.yml?label=build&color=23232e&labelColor=14141b&style=flat-square)](https://github.com/newfpv/yajarvis-plugin-vosk/actions)
+[![license](https://img.shields.io/badge/license-MIT-23232e?color=23232e&labelColor=14141b&style=flat-square)](LICENSE)
 
-<p align="center">
-  <img src="assets/features.png" alt="Возможности плагина «Быстрые фразы (Vosk)»" width="100%">
-</p>
-
-## Возможности
+## Что умеет
 
 - Мгновенный запуск сценариев Home Assistant по фразе после «Джарвис», без ожидания ИИ.
 - Фразы — из автоматизаций HA с триггером «Предложение».
 - Сервер Vosk находится автоматически, адрес можно указать вручную.
 - Распознавание у вас дома: звук не уходит в интернет.
 
+## Примеры
+
+| Скажите | Что будет |
+|---|---|
+| «Джарвис, включи пылесос» | Сценарий запущен |
+| «Джарвис, спокойной ночи» | Свет выключен |
+| «Джарвис, я дома» | Сцена включена |
+
 ## Установка
 
-1. Откройте панель колонки с [YaJarvis](https://github.com/newfpv/YaJarvis) 0.10.29 или новее.
-2. «Плагины» → «Каталог» → «Быстрые фразы (Vosk)» → «Установить».
+1. Откройте панель колонки с YaJarvis 0.10.29 или новее.
+2. **Плагины → Каталог → Быстрые фразы (Vosk) → Установить.**
 
-Колонка сама скачает архив из [последнего релиза](https://github.com/newfpv/yajarvis-plugin-vosk/releases/latest), сверит контрольную сумму
-и будет обновлять плагин, когда выйдет новая версия. Подходят колонки на arm64 и armv7.
+Колонка скачает архив из [последнего релиза](https://github.com/newfpv/yajarvis-plugin-vosk/releases/latest), сверит `SHA256SUMS` и дальше будет обновлять плагин сама.
 
 ## Настройки
 
 | Настройка | Что делает | По умолчанию |
 |---|---|---|
-| **Адрес Vosk-сервера** | Пусто — Джарвис сам найдёт сервер в домашней сети. Иначе ws://адрес:2700 | — |
+| Адрес Vosk-сервера | Пусто — Джарвис сам найдёт сервер в домашней сети. Иначе ws://адрес:2700 | — |
 
-## Для разработчиков
+## Доступ
+
+- Отдельный процесс, общается с ядром по JSON-RPC через stdin/stdout.
+
+## Как устроен
+
+```
+plugin.json      манифест: id, версия, права
+lib/             логика плагина (библиотека)
+plugin/src/      процесс плагина: JSON-RPC с ядром
+build.sh         сборка arm64 и armv7
+.github/         тесты, сборка и релиз по тегу
+```
+
+## Разработка
 
 ```sh
 cargo test --locked --workspace   # тесты
-sh build.sh                       # dist/jarvis-plugin-arm64.zip и armv7 (нужны Rust, zig и cargo-zigbuild)
+sh build.sh                       # dist/jarvis-plugin-arm64.zip и jarvis-plugin-armv7.zip
 ```
 
-Выпуск версии: поднимите `version` в `plugin.json`, поставьте тег `v<версия>` и отправьте его —
-GitHub Actions соберёт архив, `SHA256SUMS` и опубликует релиз. Каталог плагинов берёт версию из
-[`plugins/index.json`](https://github.com/newfpv/YaJarvis/blob/main/plugins/index.json) ядра — обновите её там же.
+Для `build.sh` нужны Rust, [zig](https://ziglang.org) и `cargo-zigbuild`.
 
-<p align="center"><sub>Официальный плагин <a href="https://github.com/newfpv/YaJarvis">YaJarvis</a> · MIT</sub></p>
+**Выпуск версии.** Поднимите `version` в `plugin.json` и отправьте тег:
+
+```sh
+git tag v1.2.3 && git push origin v1.2.3
+```
+
+GitHub Actions соберёт архив и `SHA256SUMS` и опубликует релиз. Версию в каталоге обновите в
+[`plugins/index.json`](https://github.com/newfpv/YaJarvis/blob/main/plugins/index.json) ядра.
+
+Свой плагин можно начать с этого репозитория — как писать плагины, рассказано в [PLUGIN-AGENT.md](https://github.com/newfpv/YaJarvis/blob/main/docs/PLUGIN-AGENT.md).
+
+## Лицензия
+
+MIT
