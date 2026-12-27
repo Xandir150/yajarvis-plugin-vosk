@@ -42,34 +42,33 @@ pub fn norm(s: &str) -> String {
     clean_for_vosk(s).replace('ё', "е")
 }
 
+/// Слова ответа Vosk; `[unk]` остаётся отдельным словом.
+fn words(raw: &str) -> Vec<String> {
+    raw.split_whitespace().map(|w| if w == "[unk]" { w.to_string() } else { norm(w) }).filter(|w| !w.is_empty()).collect()
+}
+
+/// Фраза из списка, которой заканчивается ответ. Начинаться она может с первого слова, с имени
+/// («джарвис кино») или сразу за ним: сказанное до имени к команде не относится.
+/// Третье поле — сколько слов стоит перед фразой.
 fn match_phrase_text<'a>(raw: &str, pairs: &'a [(String, String)]) -> Option<(&'a str, &'a str, usize)> {
-    if raw.contains("[unk]") {
-        return None;
-    }
-    let t = norm(raw);
-    if t.is_empty() {
-        return None;
-    }
-    if let Some((orig, p_norm)) = pairs.iter().find(|(_, pn)| *pn == t) {
-        Some((orig.as_str(), p_norm.as_str(), 0))
-    } else if let Some(rest) = t.strip_prefix("джарвис ")
-        && let Some((orig, p_norm)) = pairs.iter().find(|(_, pn)| *pn == rest)
-    {
-        Some((orig.as_str(), p_norm.as_str(), 1))
-    } else {
-        None
-    }
+    let said = words(raw);
+    let name = said.iter().rposition(|w| w == "джарвис");
+    let starts = [name.map(|n| n + 1), name, Some(0)];
+    starts.into_iter().flatten().find_map(|from| {
+        let text = said[from..].join(" ");
+        pairs.iter().find(|(_, pn)| !pn.is_empty() && *pn == text).map(|(orig, pn)| (orig.as_str(), pn.as_str(), from))
+    })
 }
 
 /// Может ли распознанное начало фразы ещё стать одной из фраз (последнее слово может быть недоговорено).
 /// `[unk]` и пустое начало не отвергаем: решит финальный результат.
 fn could_become(raw: &str, pairs: &[(String, String)]) -> bool {
-    if raw.contains("[unk]") {
+    let said = words(raw);
+    let from = said.iter().rposition(|w| w == "джарвис").map_or(0, |n| n + 1);
+    let words: Vec<&str> = said[from..].iter().map(String::as_str).collect();
+    if words.contains(&"[unk]") {
         return true;
     }
-    let t = norm(raw);
-    let t = t.strip_prefix("джарвис").map(str::trim).unwrap_or(&t);
-    let words: Vec<&str> = t.split_whitespace().collect();
     let Some((last, head)) = words.split_last() else { return true };
     pairs.iter().any(|(_, pn)| {
         let phrase: Vec<&str> = pn.split_whitespace().collect();
@@ -96,10 +95,10 @@ fn judge_detail(msg: &str, pairs: &[(String, String)]) -> Result<Option<String>,
     if raw_trimmed.is_empty() {
         return Ok(None);
     }
-    if raw_trimmed.contains("[unk]") {
-        return Err(format!("«{raw_trimmed}» содержит [unk]"));
-    }
     let Some((orig, p_norm, skip_first)) = match_phrase_text(raw_trimmed, pairs) else {
+        if raw_trimmed.contains("[unk]") {
+            return Err(format!("«{raw_trimmed}» содержит [unk]"));
+        }
         return Err(format!("«{}» не в списке фраз", norm(raw_trimmed)));
     };
     if let Some(words) = v["result"].as_array() {
@@ -114,7 +113,9 @@ fn judge_detail(msg: &str, pairs: &[(String, String)]) -> Result<Option<String>,
         for (w, exp_word) in words[skip_first..].iter().zip(expected_words.iter()) {
             let conf = w["conf"].as_f64().unwrap_or(0.0);
             let is_short = exp_word.chars().count() <= 2;
-            let min_req = if is_short { 0.45 } else { 0.72 };
+            // «включи» и «выключи» отличаются одним звуком: не уверен — решит ассистент
+            let on_off = matches!(*exp_word, "включи" | "выключи" | "включить" | "выключить");
+            let min_req = if is_short { 0.45 } else if on_off { 0.9 } else { 0.72 };
             if conf < min_req {
                 return Err(format!("«{orig}» слово «{exp_word}» conf={conf:.2}"));
             }
@@ -634,6 +635,36 @@ mod tests {
         assert_eq!(match_phrase_text("Включи свет в коридоре", &corridor).map(|(o, _, s)| (o, s)), Some(("включи свет в коридоре", 0)));
         assert_eq!(match_phrase_text("джарвис включи свет в коридоре", &corridor).map(|(o, _, s)| (o, s)), Some(("включи свет в коридоре", 1)));
         assert_eq!(match_phrase_text("включи свет [unk]", &corridor), None);
+    }
+
+    /// Перед именем кто-то говорил: команда после имени узнана точно, а слова до него не мешают.
+    #[test]
+    fn words_before_the_name_do_not_spoil_the_phrase() {
+        let list: Vec<(String, String)> = ["включи свет", "выключи свет", "джарвис включи свет", "джарвис кино"]
+            .iter().map(|p| (p.to_string(), norm(p))).collect();
+        let said = r#"{"text":"[unk] свет джарвис выключи свет","result":[{"word":"[unk]","conf":0.61},{"word":"свет","conf":0.75},{"word":"джарвис","conf":0.6},{"word":"выключи","conf":1.0},{"word":"свет","conf":1.0}]}"#;
+        assert_eq!(judge(said, &list).as_deref(), Some("выключи свет"));
+        let own = r#"{"text":"какая джарвис кино","result":[{"word":"какая","conf":0.7},{"word":"джарвис","conf":1.0},{"word":"кино","conf":1.0}]}"#;
+        assert_eq!(judge(own, &list).as_deref(), Some("джарвис кино"), "имя — часть самой фразы");
+        assert_eq!(judge(r#"{"text":"какая выключи свет"}"#, &list), None, "имени не было");
+        assert_eq!(judge(r#"{"text":"джарвис [unk] свет"}"#, &list), None);
+        assert_eq!(judge(r#"{"text":"джарвис"}"#, &list), None);
+        assert!(could_become("какая джарвис", &list));
+        assert!(could_become("[unk] свет джарвис вык", &list));
+        assert!(!could_become("какая джарвис погода", &list));
+    }
+
+    /// «Включи» и «выключи» отличаются одним звуком. Записанные ошибки: уверенность 0,75–0,88.
+    #[test]
+    fn unsure_between_on_and_off_is_left_to_the_assistant() {
+        let list: Vec<(String, String)> = ["включи свет", "выключи свет"].iter().map(|p| (p.to_string(), norm(p))).collect();
+        let said = |verb: &str, conf: f64| {
+            json!({"text": format!("{verb} свет"), "result": [{"word": verb, "conf": conf}, {"word": "свет", "conf": 1.0}]}).to_string()
+        };
+        for verb in ["включи", "выключи"] {
+            assert_eq!(judge(&said(verb, 0.88), &list), None);
+            assert_eq!(judge(&said(verb, 0.93), &list), Some(format!("{verb} свет")));
+        }
     }
 
     #[test]

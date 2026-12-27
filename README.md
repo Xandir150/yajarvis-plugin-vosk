@@ -1,6 +1,6 @@
 # Быстрые фразы (Vosk)
 
-**Официальный плагин [YaJarvis](https://github.com/newfpv/YaJarvis)** · Rust · v1.0.1
+**Официальный плагин [YaJarvis](https://github.com/newfpv/YaJarvis)** · Rust · v1.0.2
 
 «Джарвис, включи пылесос» — сценарий Home Assistant запускается сразу. Фразы слушает Vosk у вас дома.
 
